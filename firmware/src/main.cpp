@@ -39,10 +39,13 @@ namespace Config {
   constexpr uint32_t CARD_WAIT_MS     = 2000;
   constexpr uint32_t GATE_MIN_OPEN_MS = 4000;
   constexpr uint32_t GATE_MAX_OPEN_MS = 6000;
-  constexpr uint32_t MSG_MS           = 500;
+  constexpr uint32_t MSG_MS           = 2000;
+  constexpr uint32_t ACCESS_ACK_MS    = 1000;
+  constexpr uint32_t LCD_SLOT_HINT_MS = 4000;
+  constexpr uint32_t LCD_SCROLL_MS    = 300;
   constexpr uint32_t COOLDOWN_MS      = 2000;
-  constexpr int      SERVO_CLOSED_DEG = 0;
-  constexpr int      SERVO_OPEN_DEG   = 90;
+  constexpr int      SERVO_CLOSED_DEG = 90;
+  constexpr int      SERVO_OPEN_DEG   = 0;
 
   // ---------- WiFi ----------
   // constexpr const char* WIFI_SSID     = "Infinix Hot 40 Pro";
@@ -184,6 +187,13 @@ public:
 
   uint8_t size() const { return Config::NUM_SLOTS; }
 
+  // Slot kosong pertama (1-based), 0 jika semua terisi.
+  uint8_t firstFreeSlot() const {
+    for (uint8_t i = 0; i < Config::NUM_SLOTS; i++)
+      if (!slots_[i].occupied()) return i + 1;
+    return 0;
+  }
+
   const ParkingSlot& slot(uint8_t i) const { return slots_[i]; }
 
   // Bit i = 1 jika slot i terisi. Dipakai untuk mendeteksi perubahan status.
@@ -256,6 +266,8 @@ public:
     msg_[0] = l0; msg_[1] = l1;
     until_  = millis() + ms;
     hasMsg_ = true;
+    scrollStep_ = 0;
+    scrollAt_   = millis() + Config::LCD_SCROLL_MS;
   }
 
   void clearMessage() { hasMsg_ = false; }
@@ -267,11 +279,35 @@ public:
       return;
     }
     hasMsg_ = false;
-    writeRow(0, "Kosong: " + String(lot.freeCount()) + "/" + String(lot.size()));
-    writeRow(1, lot.summary());
+    writeRow(0, "Selamat Datang,");
+    renderScrollingSlot(lot);
   }
 
 private:
+  // Baris kedua berjalan ke kanan lalu mengulang.
+  void renderScrollingSlot(const ParkingLot& lot) {
+    const String text = "slot parkir kosong " + String(lot.freeCount());
+    const int span = 16;
+    const int len  = (int)text.length();
+    const int cycle = span + len;
+
+    const uint32_t now = millis();
+    if ((int32_t)(now - scrollAt_) >= 0) {
+      scrollAt_   = now + Config::LCD_SCROLL_MS;
+      scrollStep_ = (scrollStep_ + 1) % cycle;
+    }
+
+    const int start = span - (int)scrollStep_;
+    String window;
+    window.reserve(span);
+    for (int col = 0; col < span; col++) {
+      const int idx = start + col;
+      const char ch = (idx >= 0 && idx < len) ? text.charAt(idx) : ' ';
+      window += ch;
+    }
+    writeRow(1, window);
+  }
+
   void writeRow(uint8_t row, String text) {
     if (!lcdOk_) return;
     while (text.length() < 16) text += ' ';
@@ -285,9 +321,11 @@ private:
   LiquidCrystal_I2C lcd_;
   String   cache_[2];
   String   msg_[2];
-  uint32_t until_  = 0;
-  bool     hasMsg_ = false;
-  bool     lcdOk_  = false;
+  uint32_t until_      = 0;
+  uint32_t scrollAt_   = 0;
+  int      scrollStep_ = 0;
+  bool     hasMsg_     = false;
+  bool     lcdOk_      = false;
 };
 
 // =====================================================
@@ -520,6 +558,14 @@ public:
   void update() {
     const uint32_t now = millis();
 
+    // Tahap kedua: tampilkan rekomendasi slot setelah pesan sambutan.
+    if (hintPending_ && (int32_t)(now - hintAt_) >= 0) {
+      hintPending_ = false;
+      display_.showMessage("silahkan parkir",
+                           "di slot " + String(slotRekomendasi_),
+                           Config::LCD_SLOT_HINT_MS);
+    }
+
     switch (state_) {
       case State::IDLE:
         if (pir_.detected() && (int32_t)(now - cooldownUntil_) >= 0) {
@@ -570,16 +616,16 @@ private:
     servo_.write(Config::SERVO_OPEN_DEG);
     state_ = State::OPEN;
     since_ = now;
-    display_.showMessage("Akses diterima",
-                         "Sisa: " + String(lot_.freeCount()) + " slot",
-                         Config::GATE_MAX_OPEN_MS);
+    slotRekomendasi_ = lot_.firstFreeSlot();
+    display_.showMessage("Akses diterima", "", Config::ACCESS_ACK_MS);
+    hintPending_ = true;
+    hintAt_      = now + Config::ACCESS_ACK_MS;
     Serial.println("[GATE] Akses diterima, palang dibuka.");
     emit("access_granted", uid);
   }
 
   void close(uint32_t now) {
     servo_.write(Config::SERVO_CLOSED_DEG);
-    display_.clearMessage();
     startCooldown(now);
     Serial.println("[GATE] Palang ditutup.");
     emit("gate_closed");
@@ -605,9 +651,12 @@ private:
   Servo         servo_;
   EventHandler  onEvent_;
 
-  State    state_         = State::IDLE;
-  uint32_t since_         = 0;
-  uint32_t cooldownUntil_ = 0;
+  State    state_           = State::IDLE;
+  uint32_t since_           = 0;
+  uint32_t cooldownUntil_   = 0;
+  uint8_t  slotRekomendasi_ = 0;
+  bool     hintPending_     = false;
+  uint32_t hintAt_          = 0;
 };
 
 // =====================================================
