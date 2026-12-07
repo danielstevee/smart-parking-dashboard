@@ -5,7 +5,7 @@ import {
   onGateEvent,
   onSystemStatus,
   onMQTTConnection,
-} from "../services/mqttService";
+} from "./mqttService";
 
 let eventCounter = 0;
 

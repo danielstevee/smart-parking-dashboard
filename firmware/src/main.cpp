@@ -27,8 +27,8 @@ namespace Config {
   constexpr uint8_t RFID_MOSI  = 23;
 
   // Sensor jarak
-  constexpr float    OCC_ENTER_CM     = 10.0f;  // < 10 cm  => terisi
-  constexpr float    OCC_EXIT_CM      = 14.0f;  // > 14 cm  => kosong (hysteresis)
+  constexpr float    OCC_ENTER_CM     = 1.0f;   // < 1 cm   => terisi
+  constexpr float    OCC_EXIT_CM      = 2.0f;   // > 2 cm   => kosong (hysteresis)
   constexpr uint8_t  CONFIRM_SAMPLES  = 3;
   constexpr uint32_t SENSOR_PERIOD_MS = 70;
   constexpr uint32_t ECHO_TIMEOUT_US  = 10000;

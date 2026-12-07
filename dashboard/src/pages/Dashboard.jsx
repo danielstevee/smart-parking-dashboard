@@ -3,6 +3,7 @@ import { LayoutGrid, CarFront, CircleCheck } from "lucide-react";
 
 import StatCard from "../components/StatCard";
 import ParkingLayout from "../components/ParkingLayout";
+import GateEventLog from "../components/GateEventLog";
 import useParkingMqtt from "../services/useparkingmqtt";
 
 export default function Dashboard() {
@@ -11,6 +12,7 @@ export default function Dashboard() {
     slotStatus: parkingStatus,
     systemStatus,
     connection,
+    gateEvents,
   } = useParkingMqtt();
 
   // Statistik mengikuti data yang diterima dari ESP32
@@ -98,6 +100,8 @@ export default function Dashboard() {
       <div className="mt-8">
         <ParkingLayout data={parkingStatus} />
       </div>
+
+      <GateEventLog events={gateEvents} />
     </section>
   );
 }
